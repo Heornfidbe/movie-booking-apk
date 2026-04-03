@@ -1,0 +1,59 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Helper: check if user is admin
+    function isAdmin() {
+      return request.auth != null &&
+        exists(/databases/$(database)/documents/users/$(request.auth.uid)) &&
+        get(/databases/$(database)/documents/users/$(request.auth.uid)).data.role == 'admin';
+    }
+
+    // Users collection - users can only read/write their own doc
+    match /users/{userId} {
+      allow read: if request.auth != null && (request.auth.uid == userId || isAdmin());
+      allow create: if request.auth != null && request.auth.uid == userId;
+      allow update: if request.auth != null && request.auth.uid == userId;
+    }
+
+    // Cities - public read, admin write
+    match /cities/{cityId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Movies - public read, admin write
+    match /movies/{movieId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Theatres - public read, admin write
+    match /theatres/{theatreId} {
+      allow read: if true;
+      allow write: if isAdmin();
+    }
+
+    // Shows - public read, auth users can update (seat booking), admin full control
+    match /shows/{showId} {
+      allow read: if true;
+      allow update: if request.auth != null; // For seat booking via transactions
+      allow create, delete: if isAdmin();
+    }
+
+    // Bookings - users can read/write own bookings, admin can read all
+    match /bookings/{bookingId} {
+      // Simplified read rule: Must be auth, and either own the doc OR be an admin
+      allow read: if request.auth != null &&
+        (isAdmin() || resource.data.userId == request.auth.uid);
+      
+      allow create: if request.auth != null &&
+        request.resource.data.userId == request.auth.uid;
+      
+      allow update: if request.auth != null &&
+        (isAdmin() || resource.data.userId == request.auth.uid);
+      
+      allow delete: if isAdmin();
+    }
+  }
+}
